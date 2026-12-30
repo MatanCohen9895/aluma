@@ -1,0 +1,307 @@
+import { CONFIG } from './config.js';
+import { GitHub } from './github.js';
+import { seal, open, passwordProblem, toBase64 } from './vault.js';
+import { download } from './transfer.js';
+import { createBeam } from './beam.js';
+import { createUploads } from './uploads.js';
+import { $, h, icon, formatSize, formatDate, fileKind, toast, onSubmit, quoted } from './dom.js';
+
+const STORE = 'aluma-session';
+const REFRESH_MS = 30_000;
+const WARN_BYTES = 1024 ** 3;
+
+let session = null; // { token, names, name, gh }
+let files = [];
+const downloads = new Set(); // ids of files being downloaded
+const beam = createBeam($('beam'));
+const POWER = { idle: 0.12, busy: 0.5, drag: 1 };
+
+/* ---------- entrance ---------- */
+
+const GATES = ['gate-loading', 'gate-offline', 'login', 'pick', 'setup'];
+function showGate(id) {
+  for (const g of GATES) $(g).hidden = g !== id;
+  $(id).querySelector('input, h2')?.focus();
+}
+
+function readStore() {
+  try { return JSON.parse(sessionStorage.getItem(STORE) ?? localStorage.getItem(STORE)); } catch { return null; }
+}
+function writeStore({ token, names, name }, remember) {
+  const value = JSON.stringify({ token, names, name });
+  sessionStorage.setItem(STORE, value);
+  if (remember) localStorage.setItem(STORE, value);
+}
+
+async function start() {
+  const saved = readStore();
+  if (saved?.token && saved.name) return enter(saved);
+  showGate('gate-loading');
+  try {
+    showGate(await new GitHub(CONFIG).readKey() ? 'login' : 'setup');
+  } catch (e) {
+    showGate('gate-offline');
+    $('gate-offline').querySelector('.error').textContent = e.message;
+  }
+}
+
+async function unlock(password) {
+  const box = await new GitHub(CONFIG).readKey();
+  if (!box) throw new Error('עוד לא הוגדרה סיסמה לאתר.');
+  return open(password, box);
+}
+
+function pickName(secret, remember) {
+  $('names').replaceChildren(...secret.names.map((name, i) => h('button', {
+    type: 'button', className: 'name-btn',
+    onclick: () => { const s = { ...secret, name }; writeStore(s, remember); enter(s); },
+  }, badge(name, i), name)));
+  showGate('pick');
+}
+
+function enter(secret) {
+  session = { ...secret, gh: new GitHub(CONFIG, secret.token) };
+  $('who').textContent = secret.name;
+  $('app').inert = false;
+  $('gate').inert = true;
+  document.body.classList.add('inside');
+  beam.landOn($('landing'));
+  beam.setPower(1);
+  setTimeout(updateBeam, 700);
+  renderFiles();
+  refresh();
+  setInterval(() => document.visibilityState === 'visible' && refresh(true), REFRESH_MS);
+}
+
+/* ---------- password, names and token ---------- */
+
+const readNames = (id) => [...new Set($(id).value.split('\n').map((s) => s.trim()).filter(Boolean))];
+
+function checkSecret(password, confirm, names) {
+  if (!names.length) throw new Error('צריך לפחות שם אחד.');
+  if (password === null) return;
+  const problem = passwordProblem(password, names);
+  if (problem) throw new Error(problem);
+  if (password !== confirm) throw new Error('שתי הסיסמאות לא זהות.');
+}
+
+async function saveSecret(password, secret) {
+  const gh = new GitHub(CONFIG, secret.token);
+  await gh.prepareFilesRepo();
+  const box = await seal(password, secret);
+  await gh.writeKey(box, toBase64(new TextEncoder().encode(JSON.stringify(box))));
+}
+
+onSubmit($('login'), 'פותח…', async () => {
+  const secret = await unlock($('login-password').value);
+  $('login').reset();
+  pickName(secret, rememberChoice);
+});
+let rememberChoice = false;
+$('remember').addEventListener('change', (e) => { rememberChoice = e.target.checked; $('remember-hint').hidden = !rememberChoice; });
+
+onSubmit($('setup'), 'שומר…', async () => {
+  const names = readNames('setup-names');
+  const password = $('setup-password').value;
+  checkSecret(password, $('setup-confirm').value, names);
+  const secret = { token: $('setup-token').value.trim(), names };
+  await saveSecret(password, secret);
+  $('setup').reset();
+  pickName(secret, false);
+});
+
+function openSettings(withToken = false) {
+  $('settings').querySelector('form').reset();
+  $('settings').querySelector('.error').textContent = '';
+  $('set-names').value = session.names.join('\n');
+  $('set-token-box').open = withToken;
+  $('settings').showModal();
+}
+
+onSubmit($('settings').querySelector('form'), 'שומר…', async () => {
+  const names = readNames('set-names');
+  const next = $('set-new').value || null;
+  checkSecret(next, $('set-confirm').value, names);
+  const current = await unlock($('set-current').value);
+  const secret = { token: $('set-token').value.trim() || current.token, names };
+  await saveSecret(next ?? $('set-current').value, secret);
+  session = { ...session, ...secret, gh: new GitHub(CONFIG, secret.token) };
+  writeStore(session, localStorage.getItem(STORE) !== null);
+  $('settings').close();
+  toast(next ? 'הסיסמה הוחלפה. עדכנו את שאר האנשים.' : 'השינויים נשמרו.');
+  refresh();
+});
+
+/* ---------- file list ---------- */
+
+function badge(name, index = session?.names.indexOf(name)) {
+  const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
+  return h('span', { className: 'badge', 'data-tone': index >= 0 ? index % 6 : 'none', 'aria-hidden': 'true' }, initials);
+}
+
+function setNotice(text, action) {
+  $('notice').hidden = !text;
+  $('notice').replaceChildren(text, ...(action ? [h('button', { type: 'button', className: 'btn quiet', onclick: action.run }, action.label)] : []));
+}
+
+let refreshing = false;
+let loaded = false;
+let changes = 0; // local uploads and deletions; a list read before one of them is stale
+async function refresh(quiet = false) {
+  if (refreshing) return;
+  refreshing = true;
+  const seen = changes;
+  $('refresh').disabled = !quiet;
+  try {
+    const result = await session.gh.list();
+    loaded = true;
+    if (seen === changes) files = result.files;
+    const total = files.reduce((sum, f) => sum + f.size, 0);
+    if (total > WARN_BYTES) setNotice(`יש כאן ${formatSize(total)}. GitHub ממליץ להישאר מתחת ל-1GB, אז כדאי למחוק קבצים שכבר הורדתם.`);
+    else if (result.unreadable) setNotice(`${result.unreadable} פריטים במאגר לא נוצרו דרך האתר ולא מוצגים.`);
+    else setNotice('');
+  } catch (e) {
+    setNotice(e.message, e.kind === 'auth' ? { label: 'הזנת קוד חדש', run: () => openSettings(true) } : { label: 'ניסיון נוסף', run: () => refresh() });
+  } finally {
+    refreshing = false;
+    $('refresh').disabled = false;
+    renderFiles();
+  }
+}
+
+function renderFiles() {
+  const total = files.reduce((sum, f) => sum + f.size, 0);
+  $('summary').textContent = !loaded ? 'טוען…' : files.length === 0 ? 'אין קבצים כרגע' : `${files.length === 1 ? 'קובץ אחד' : `${files.length} קבצים`}, ${formatSize(total)}`;
+  $('empty').hidden = !loaded || files.length > 0;
+  $('files').classList.toggle('loading', !loaded && $('notice').hidden);
+
+  // Keep existing rows so focus and running downloads survive a refresh.
+  const rows = new Map([...$('files').children].map((el) => [el.dataset.id, el]));
+  const wanted = files.map((f) => rows.get(f.id) ?? createRow(f));
+  for (const [id, el] of rows) if (!files.some((f) => f.id === id)) el.remove();
+  wanted.forEach((el, i) => { if ($('files').children[i] !== el) $('files').insertBefore(el, $('files').children[i] ?? null); });
+  files.forEach((f, i) => { wanted[i].querySelector('time').textContent = formatDate(f.date); });
+}
+
+function createRow(file) {
+  const { ext, kind } = fileKind(file.name);
+  const label = h('span', {}, 'הורדה');
+  const get = h('button', { type: 'button', className: 'btn primary get', 'aria-label': `הורדה: ${file.name}` }, icon('download'), label);
+  get.addEventListener('click', () => save(file, get, label));
+  return h('li', { className: 'file', 'data-id': file.id },
+    h('span', { className: 'ext', 'data-kind': kind, 'aria-hidden': 'true' }, ext),
+    h('div', { className: 'file-main' },
+      h('bdi', { className: 'file-name', title: file.name }, file.name),
+      h('p', { className: 'file-meta' }, h('span', {}, formatSize(file.size)), h('time', { dateTime: file.date }, formatDate(file.date)))),
+    h('p', { className: 'file-by' }, badge(file.by), file.by),
+    get,
+    h('button', { type: 'button', className: 'icon-btn del', title: 'מחיקה', 'aria-label': `מחיקה: ${file.name}`, onclick: () => askRemove(file) }, icon('trash')));
+}
+
+async function save(file, button, label) {
+  if (downloads.has(file.id)) return;
+  downloads.add(file.id);
+  button.setAttribute('aria-busy', 'true');
+  label.textContent = '0%';
+  try {
+    const blob = await download(session.gh, file, { onProgress: (p) => { label.textContent = `${Math.floor(p * 100)}%`; button.style.setProperty('--p', p); } });
+    const url = URL.createObjectURL(blob);
+    const link = h('a', { href: url, download: file.name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    toast(`${quoted(file.name)} ירד למחשב.`);
+  } catch (e) {
+    setNotice(e.kind === 'missing' ? `${quoted(file.name)} כבר נמחק.` : `ההורדה של ${quoted(file.name)} נכשלה. ${e.message}`);
+  } finally {
+    downloads.delete(file.id);
+    button.removeAttribute('aria-busy');
+    button.style.removeProperty('--p');
+    label.textContent = 'הורדה';
+  }
+}
+
+function askRemove(file) {
+  $('confirm-name').textContent = file.name;
+  $('confirm').returnValue = 'no';
+  $('confirm').onclose = async () => {
+    if ($('confirm').returnValue !== 'yes') return;
+    try {
+      await session.gh.remove(file.id);
+      changes += 1;
+      files = files.filter((f) => f.id !== file.id);
+      renderFiles();
+      toast(`${quoted(file.name)} נמחק.`);
+    } catch (e) {
+      setNotice(`המחיקה של ${quoted(file.name)} נכשלה. ${e.message}`);
+    }
+  };
+  $('confirm').showModal();
+}
+
+/* ---------- uploads ---------- */
+
+const uploads = createUploads({
+  getSession: () => session,
+  onChange: updateBeam,
+  onUploaded: (file) => { changes += 1; files = [file, ...files]; renderFiles(); },
+});
+$('picker').addEventListener('change', (e) => { uploads.add([...e.target.files]); e.target.value = ''; });
+
+let dragDepth = 0;
+function updateBeam() { beam.setPower(dragDepth ? POWER.drag : uploads.isBusy() ? POWER.busy : POWER.idle); }
+const isFileDrag = (e) => session && !document.querySelector('dialog[open]') && e.dataTransfer?.types.includes('Files');
+const setDrag = (depth) => { dragDepth = Math.max(0, depth); document.body.classList.toggle('dragging', dragDepth > 0); updateBeam(); };
+addEventListener('dragenter', (e) => isFileDrag(e) && setDrag(dragDepth + 1));
+addEventListener('dragleave', (e) => isFileDrag(e) && setDrag(dragDepth - 1));
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => {
+  e.preventDefault();
+  if (!isFileDrag(e)) return;
+  setDrag(0);
+  const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
+  const picked = items.filter((i) => !i.webkitGetAsEntry?.()?.isDirectory).map((i) => i.getAsFile());
+  if (picked.length < items.length) toast('אי אפשר להעלות תיקייה. כווצו אותה לקובץ ZIP.');
+  uploads.add(picked);
+});
+
+/* ---------- wiring ---------- */
+
+$('gate-offline').querySelector('button').addEventListener('click', start);
+$('refresh').addEventListener('click', () => refresh());
+$('open-settings').addEventListener('click', () => openSettings());
+$('logout').addEventListener('click', () => {
+  if (uploads.isBusy() && !confirm('יש העלאה באמצע. לצאת ולבטל אותה?')) return;
+  leaving = true;
+  sessionStorage.removeItem(STORE);
+  localStorage.removeItem(STORE);
+  location.reload();
+});
+let leaving = false;
+addEventListener('beforeunload', (e) => { if (!leaving && (uploads.isBusy() || downloads.size)) e.preventDefault(); });
+document.addEventListener('visibilitychange', () => session && document.visibilityState === 'visible' && refresh(true));
+
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
+for (const box of document.querySelectorAll('[data-reveal]')) {
+  const sync = () => box.dataset.reveal.split(' ').forEach((id) => { $(id).type = box.checked ? 'text' : 'password'; });
+  box.addEventListener('change', sync);
+  box.form.addEventListener('reset', () => setTimeout(sync));
+}
+for (const hint of document.querySelectorAll('[data-strength]')) {
+  const idle = hint.textContent;
+  const input = $(hint.dataset.strength);
+  const show = () => {
+    const problem = input.value && passwordProblem(input.value, session?.names);
+    hint.dataset.state = !input.value ? '' : problem ? 'weak' : 'good';
+    hint.textContent = !input.value ? idle : problem || (input.value.length < 18 ? 'סיסמה סבירה. ארוכה יותר תהיה חזקה יותר.' : 'סיסמה חזקה.');
+  };
+  input.addEventListener('input', show);
+  input.form.addEventListener('reset', () => setTimeout(show));
+}
+
+// A page that frames this one could trick people into clicking, so it does not start inside a frame.
+if (window.top === window.self) {
+  beam.landOn($('brand'));
+  start();
+}
