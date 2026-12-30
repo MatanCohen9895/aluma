@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#07090f">
 <title>אלומה | העברת קבצים</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=d9629261">
-<script type="module" src="js-d9629261/app.js"></script>
+<link rel="stylesheet" href="style.css?v=20bf8eb2">
+<script type="module" src="js-20bf8eb2/app.js"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -19,6 +19,7 @@
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9m-5 4.5 5-5 5 5M5 4h14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8.500 0 1 13h9l1-13M10 11v5m4-5v5"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M12 11 20 3m-4 4 3 3M13 15.500a4.500 4.500 0 1 1-9 0 4.500 4.500 0 0 1 9 0Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5m5-12 4 4-4 4m4-4H9"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5l2.500 2.500M19.500 4v5.500H14"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -39,7 +40,7 @@
   <section class="stage" aria-label="העלאת קבצים">
     <label id="bay" class="bay">
       <input id="picker" type="file" multiple>
-      <span id="landing" class="bay-title"><svg aria-hidden="true"><use href="#i-upload"/></svg>בחירת קבצים</span>
+      <span id="landing" class="bay-title"><svg aria-hidden="true"><use href="#i-upload"/></svg><span id="bay-text">העלאה למשותף</span></span>
       <span class="bay-hint"><span class="drag-hint">אפשר גם לגרור לכל מקום במסך. </span>עד 500MB לקובץ</span>
     </label>
     <section id="tasks-box" class="tasks" aria-labelledby="tasks-title" hidden>
@@ -49,15 +50,41 @@
   </section>
 
   <main class="yard">
+    <div class="views" role="group" aria-label="איזו תיקייה להציג">
+      <button type="button" data-view="shared" aria-pressed="true">משותף</button>
+      <button type="button" data-view="mine" aria-pressed="false"><svg aria-hidden="true"><use href="#i-lock"/></svg>האישי שלי</button>
+    </div>
     <header class="yard-head">
-      <div><h1>קבצים להורדה</h1><p id="summary"></p></div>
-      <button id="refresh" class="btn quiet" type="button"><svg aria-hidden="true"><use href="#i-refresh"/></svg>רענון</button>
+      <div><h1>קבצים</h1><p id="summary"></p></div>
+      <div class="yard-btns"><button id="folder-change" class="btn quiet" type="button" hidden>החלפת סיסמה</button><button id="refresh" class="btn quiet" type="button"><svg aria-hidden="true"><use href="#i-refresh"/></svg>רענון</button></div>
     </header>
     <div id="notice" class="notice" role="alert" hidden></div>
+    <p id="folder-loading" class="folder" role="status" hidden></p>
+    <form id="folder-create" class="folder" hidden>
+      <h2>תיקייה אישית חדשה</h2>
+      <p class="hint">בחרו סיסמה שרק אתם יודעים. הקבצים יוצפנו בה כבר במכשיר שלכם, ואף אחד אחר לא יוכל לפתוח אותם.</p>
+      <label for="folder-new">סיסמה אישית</label>
+      <input id="folder-new" type="password" autocomplete="new-password" aria-describedby="folder-help" required>
+      <p class="hint" id="folder-help" data-strength="folder-new" data-min="12">לפחות 12 תווים, ולא הסיסמה של האתר.</p>
+      <label for="folder-confirm">אותה סיסמה שוב</label>
+      <input id="folder-confirm" type="password" autocomplete="new-password" required>
+      <label class="check"><input type="checkbox" data-reveal="folder-new folder-confirm">הצגת הסיסמה</label>
+      <label class="check"><input type="checkbox" required>הבנתי: אם אשכח את הסיסמה, הקבצים שלי יאבדו</label>
+      <p class="error" role="alert"></p>
+      <button class="btn primary wide">יצירת התיקייה</button>
+    </form>
+    <form id="folder-open" class="folder" hidden>
+      <h2>התיקייה האישית נעולה</h2>
+      <label for="folder-password">הסיסמה האישית שלך</label>
+      <input id="folder-password" type="password" autocomplete="current-password" required>
+      <label class="check"><input type="checkbox" data-reveal="folder-password">הצגת הסיסמה</label>
+      <p class="error" role="alert"></p>
+      <button class="btn primary wide">פתיחה</button>
+    </form>
     <ul id="files" class="files" aria-label="קבצים"></ul>
     <div id="empty" class="empty" hidden>
       <h2>אין כאן קבצים</h2>
-      <p>קובץ שתעלו מהטלפון או מהמחשב יופיע כאן מיד, לכל מי שנכנס לאתר.</p>
+      <p id="empty-text">קובץ שתעלו מהטלפון או מהמחשב יופיע כאן מיד, לכל מי שנכנס לאתר.</p>
     </div>
   </main>
 </div>
@@ -115,7 +142,8 @@
     <input id="set-confirm" type="password" autocomplete="new-password">
     <label class="check"><input type="checkbox" data-reveal="set-current set-new set-confirm">הצגת הסיסמאות</label>
     <label for="set-names">שמות, אחד בכל שורה</label>
-    <textarea id="set-names" rows="4" required></textarea>
+    <textarea id="set-names" rows="4" required aria-describedby="names-help"></textarea>
+    <p class="hint" id="names-help">שינוי של שם מנתק אותו מהתיקייה האישית שלו. החזרת השם מחזירה אותה.</p>
     <details id="set-token-box">
       <summary>מישהו עזב, או שקוד הגישה פג?</summary>
       <p class="hint">החלפת סיסמה לבדה לא חוסמת מי שהכיר את הקודמת. יוצרים ב-GitHub קוד גישה חדש, מדביקים אותו כאן יחד עם סיסמה חדשה, ואחרי השמירה מוחקים ב-GitHub את הקוד הישן.</p>
@@ -127,11 +155,27 @@
   </form>
 </dialog>
 
+<dialog id="folder-settings" aria-labelledby="folder-settings-title">
+  <form>
+    <div class="dialog-head"><h2 id="folder-settings-title">החלפת הסיסמה האישית</h2><button class="icon-btn" type="button" data-close aria-label="סגירה"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <label for="folder-current">סיסמה אישית נוכחית</label>
+    <input id="folder-current" autofocus type="password" autocomplete="current-password" required>
+    <label for="folder-next">סיסמה חדשה</label>
+    <input id="folder-next" type="password" autocomplete="new-password" aria-describedby="folder-next-help" required>
+    <p class="hint" id="folder-next-help" data-strength="folder-next" data-min="12">לפחות 12 תווים, ולא הסיסמה של האתר.</p>
+    <label for="folder-next-confirm">סיסמה חדשה שוב</label>
+    <input id="folder-next-confirm" type="password" autocomplete="new-password" required>
+    <label class="check"><input type="checkbox" data-reveal="folder-current folder-next folder-next-confirm">הצגת הסיסמאות</label>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button class="btn primary">שמירה</button><button class="btn quiet" type="button" data-close>ביטול</button></div>
+  </form>
+</dialog>
+
 <dialog id="confirm" aria-labelledby="confirm-title">
   <form method="dialog">
     <h2 id="confirm-title">למחוק את הקובץ?</h2>
     <p class="confirm-name"><bdi id="confirm-name"></bdi></p>
-    <p class="hint">הקובץ ייעלם אצל כולם, ואי אפשר לשחזר אותו.</p>
+    <p class="hint" id="confirm-hint">הקובץ ייעלם אצל כולם, ואי אפשר לשחזר אותו.</p>
     <div class="actions"><button class="btn danger" value="yes">מחיקה</button><button class="btn quiet" value="no" autofocus>ביטול</button></div>
   </form>
 </dialog>

@@ -8,9 +8,10 @@ export function createUploads({ getSession, onUploaded, onChange }) {
   const tasks = new Set();
   let running = false;
 
-  function add(files) {
+  /** `key` is the open personal folder, or null for the shared one. It stays with the task. */
+  function add(files, key) {
     for (const file of files) {
-      const task = { file, done: [], status: 'waiting', view: null };
+      const task = { file, key, done: [], status: 'waiting', view: null };
       task.view = createView(task);
       tasks.add(task);
       $('tasks').append(task.view.root);
@@ -35,12 +36,13 @@ export function createUploads({ getSession, onUploaded, onChange }) {
     try {
       const { gh, name } = getSession();
       const file = await upload(gh, task.file, name, task.done, {
+        key: task.key,
         signal: task.abort.signal,
         onWait: (s) => set(task, 'active', `החיבור נקטע. מנסה שוב בעוד ${s} שניות`),
         onProgress: (p) => { task.view.bar.value = p; set(task, 'active', p < 1 ? `${Math.floor(p * 100)}%` : 'מסיים…'); },
       });
       task.view.bar.value = 1;
-      set(task, 'done', 'עלה');
+      set(task, 'done', task.key ? 'עלה לתיקייה האישית' : 'עלה למשותף');
       onUploaded(file);
       setTimeout(drop, DONE_MS, task); // the file is in the list below by now
     } catch (e) {

@@ -103,6 +103,26 @@ export class GitHub {
     }
   }
 
+  // The name is readable so the account owner can find and reset a folder on GitHub.
+  folderPath(name) { return `${this.files}/contents/folders/${encodeURIComponent(name.replace(/[/\\.]/g, '_'))}.json`; }
+
+  /** The wrapped key of a personal folder, or null when that person has not set one up. */
+  async readFolder(name) {
+    try {
+      return await this.json(this.folderPath(name), { accept: RAW });
+    } catch (e) {
+      if (e.kind === 'missing') return null;
+      throw e;
+    }
+  }
+
+  /** Creating sends no sha, so GitHub refuses it when the folder already exists. */
+  async writeFolder(name, contentBase64, { create }) {
+    const path = this.folderPath(name);
+    const sha = create ? undefined : (await this.json(path)).sha;
+    await this.json(path, { method: 'PUT', body: { message: 'folder', content: contentBase64, sha } });
+  }
+
   /** Refuses a public files repo, and gives an empty one the first commit that blobs need. */
   async prepareFilesRepo() {
     let info;
@@ -126,10 +146,10 @@ export class GitHub {
   readBlob(sha, signal) { return this.request(`${this.files}/git/blobs/${sha}`, { accept: RAW, signal }); }
 
   /** One parentless commit on its own branch per file: no shared history, no conflicts. */
-  async publish(meta, signal) {
+  async publish(meta, signal, parts = meta.parts) {
     const tree = await this.json(`${this.files}/git/trees`, {
       method: 'POST', signal,
-      body: { tree: meta.parts.map((p, i) => ({ path: `part-${String(i).padStart(4, '0')}`, mode: '100644', type: 'blob', sha: p.sha })) },
+      body: { tree: parts.map((p, i) => ({ path: `part-${String(i).padStart(4, '0')}`, mode: '100644', type: 'blob', sha: p.sha })) },
     });
     const commit = await this.json(`${this.files}/git/commits`, { method: 'POST', signal, body: { message: JSON.stringify(meta), tree: tree.sha, parents: [] } });
     const id = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
@@ -172,11 +192,14 @@ export class GitHub {
   }
 }
 
+export const validDetails = (d) => typeof d?.name === 'string' && Array.isArray(d.parts) && d.parts.length > 0
+  && d.parts.every((p) => /^[0-9a-f]{40}$/.test(p?.sha) && Number.isSafeInteger(p.size));
+
 export function parseMeta(message) {
   let m;
   try { m = JSON.parse(message); } catch { return null; }
-  const ok = m?.v === 1 && typeof m.name === 'string' && typeof m.by === 'string' && Number.isSafeInteger(m.size)
-    && Array.isArray(m.parts) && m.parts.length > 0
-    && m.parts.every((p) => /^[0-9a-f]{40}$/.test(p?.sha) && Number.isSafeInteger(p.size));
+  if (typeof m?.by !== 'string' || !Number.isSafeInteger(m.size)) return null;
+  // v2 is a file in a personal folder: its name and parts are inside `secret`.
+  const ok = m.v === 2 ? typeof m.secret === 'string' : m.v === 1 && validDetails(m);
   return ok ? m : null;
 }

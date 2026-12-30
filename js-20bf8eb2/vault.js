@@ -3,6 +3,8 @@ const ITERATIONS = 1_000_000;
 const MIN_ITERATIONS = 600_000;
 const MAX_ITERATIONS = 5_000_000;
 export const MIN_PASSWORD = 8;
+export const MIN_PERSONAL = 12;
+const IV_BYTES = 12;
 
 export class WrongPassword extends Error {}
 
@@ -44,9 +46,27 @@ export async function open(password, box) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
+/** A personal folder has its own random key. The password only wraps it, so changing the password keeps the files. */
+export const newFolderKey = () => toBase64(crypto.getRandomValues(new Uint8Array(32)));
+export const importFolderKey = (key) => crypto.subtle.importKey('raw', fromBase64(key), 'AES-GCM', false, ['encrypt', 'decrypt']);
+
+export async function encryptBytes(key, bytes) {
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+  const out = new Uint8Array(IV_BYTES + data.length);
+  out.set(iv);
+  out.set(data, IV_BYTES);
+  return out;
+}
+export async function decryptBytes(key, bytes) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, IV_BYTES) }, key, bytes.subarray(IV_BYTES)));
+}
+export const sealDetails = async (key, details) => toBase64(await encryptBytes(key, new TextEncoder().encode(JSON.stringify(details))));
+export const openDetails = async (key, text) => JSON.parse(new TextDecoder().decode(await decryptBytes(key, fromBase64(text))));
+
 /** Returns a Hebrew explanation when the password is too weak, otherwise ''. */
-export function passwordProblem(password, names = []) {
-  if (password.length < MIN_PASSWORD) return `צריך לפחות ${MIN_PASSWORD} תווים. חסרים עוד ${MIN_PASSWORD - password.length}.`;
+export function passwordProblem(password, names = [], min = MIN_PASSWORD) {
+  if (password.length < min) return `צריך לפחות ${min} תווים. חסרים עוד ${min - password.length}.`;
   if (new Set(password).size < 6) return 'יש יותר מדי תווים שחוזרים על עצמם.';
   if (/12345|qwerty|password|סיסמה/i.test(password)) return 'הסיסמה כוללת רצף נפוץ שקל לנחש.';
   const lower = password.toLowerCase();

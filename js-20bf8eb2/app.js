@@ -4,6 +4,7 @@ import { seal, open, passwordProblem, passwordAdvice, toBase64 } from './vault.j
 import { download } from './transfer.js';
 import { createBeam } from './beam.js';
 import { createUploads } from './uploads.js';
+import { createPersonal } from './personal.js';
 import { $, h, icon, formatSize, formatDate, fileKind, toast, onSubmit, quoted } from './dom.js';
 
 const STORE = 'aluma-session';
@@ -11,7 +12,8 @@ const REFRESH_MS = 30_000;
 const WARN_BYTES = 1024 ** 3;
 
 let session = null; // { token, names, name, gh }
-let files = [];
+let files = []; // everything in the repo; visible() picks what the open tab shows
+let view = 'shared'; // or 'mine'
 const downloads = new Set(); // ids of files being downloaded
 const beam = createBeam($('beam'));
 const POWER = { idle: 0.12, busy: 0.5, drag: 1 };
@@ -68,7 +70,7 @@ function enter(secret) {
   beam.landOn($('landing'));
   beam.setPower(1);
   setTimeout(updateBeam, 700);
-  renderFiles();
+  showView('shared');
   refresh();
   setInterval(() => document.visibilityState === 'visible' && refresh(true), REFRESH_MS);
 }
@@ -132,6 +134,28 @@ onSubmit($('settings').querySelector('form'), 'שומר…', async () => {
   refresh();
 });
 
+/* ---------- shared and personal tabs ---------- */
+
+const personal = createPersonal({
+  getSession: () => session,
+  onOpen: async () => { await personal.reveal(files); showView(view); },
+});
+const isLocked = () => view === 'mine' && !personal.key;
+const visible = () => (view === 'mine' ? personal.list(files) : files.filter((f) => f.v === 1));
+
+function showView(next) {
+  view = next;
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
+  const locked = isLocked();
+  $('picker').disabled = locked;
+  $('bay-text').textContent = locked ? 'התיקייה נעולה' : view === 'mine' ? 'העלאה לאישי שלי' : 'העלאה למשותף';
+  $('folder-change').hidden = view !== 'mine' || locked;
+  $('files').hidden = locked;
+  if (locked) personal.ask(); else personal.hide();
+  renderFiles();
+}
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => showView(b.dataset.view));
+
 /* ---------- file list ---------- */
 
 function badge(name, index = session?.names.indexOf(name)) {
@@ -155,6 +179,7 @@ async function refresh(quiet = false) {
   try {
     const result = await session.gh.list();
     loaded = true;
+    await personal.reveal(result.files);
     if (seen === changes) files = result.files;
     const total = files.reduce((sum, f) => sum + f.size, 0);
     if (total > WARN_BYTES) setNotice(`יש כאן ${formatSize(total)}. GitHub ממליץ להישאר מתחת ל-1GB, אז כדאי למחוק קבצים שכבר הורדתם.`);
@@ -170,30 +195,32 @@ async function refresh(quiet = false) {
 }
 
 function renderFiles() {
-  const total = files.reduce((sum, f) => sum + f.size, 0);
-  $('summary').textContent = !loaded ? 'טוען…' : files.length === 0 ? 'אין קבצים כרגע' : `${files.length === 1 ? 'קובץ אחד' : `${files.length} קבצים`}, ${formatSize(total)}`;
-  $('empty').hidden = !loaded || files.length > 0;
+  const shown = visible();
+  const total = shown.reduce((sum, f) => sum + f.size, 0);
+  $('summary').textContent = isLocked() ? 'נעולה' : !loaded ? 'טוען…' : shown.length === 0 ? 'אין קבצים כרגע' : `${shown.length === 1 ? 'קובץ אחד' : `${shown.length} קבצים`}, ${formatSize(total)}`;
+  $('empty').hidden = !loaded || isLocked() || shown.length > 0;
+  $('empty-text').textContent = view === 'mine' ? 'קובץ שתעלו לכאן יוצפן בסיסמה האישית שלכם. אחרים לא יוכלו לפתוח אותו.' : 'קובץ שתעלו מהטלפון או מהמחשב יופיע כאן מיד, לכל מי שנכנס לאתר.';
   $('files').classList.toggle('loading', !loaded && $('notice').hidden);
 
   // Keep existing rows so focus and running downloads survive a refresh.
   const rows = new Map([...$('files').children].map((el) => [el.dataset.id, el]));
-  const wanted = files.map((f) => rows.get(f.id) ?? createRow(f));
-  for (const [id, el] of rows) if (!files.some((f) => f.id === id)) el.remove();
+  const wanted = shown.map((f) => rows.get(f.id) ?? createRow(f));
+  for (const [id, el] of rows) if (!shown.some((f) => f.id === id)) el.remove();
   wanted.forEach((el, i) => { if ($('files').children[i] !== el) $('files').insertBefore(el, $('files').children[i] ?? null); });
-  files.forEach((f, i) => { wanted[i].querySelector('time').textContent = formatDate(f.date); });
+  shown.forEach((f, i) => { wanted[i].querySelector('time').textContent = formatDate(f.date); });
 }
 
 function createRow(file) {
   const { ext, kind } = fileKind(file.name);
-  const label = h('span', {}, 'הורדה');
-  const get = h('button', { type: 'button', className: 'btn primary get', 'aria-label': `הורדה: ${file.name}` }, icon('download'), label);
+  const label = h('span', {}, file.locked ? 'נעול' : 'הורדה');
+  const get = h('button', { type: 'button', className: 'btn primary get', 'aria-label': `הורדה: ${file.name}`, disabled: Boolean(file.locked) }, icon('download'), label);
   get.addEventListener('click', () => save(file, get, label));
   return h('li', { className: 'file', 'data-id': file.id },
     h('span', { className: 'ext', 'data-kind': kind, 'aria-hidden': 'true' }, ext),
     h('div', { className: 'file-main' },
       h('bdi', { className: 'file-name', title: file.name }, file.name),
       h('p', { className: 'file-meta' }, h('span', {}, formatSize(file.size)), h('time', { dateTime: file.date }, formatDate(file.date)))),
-    h('p', { className: 'file-by' }, badge(file.by), file.by),
+    h('p', { className: 'file-by' }, ...(file.v === 2 ? [icon('lock'), 'מוצפן'] : [badge(file.by), file.by])),
     get,
     h('button', { type: 'button', className: 'icon-btn del', title: 'מחיקה', 'aria-label': `מחיקה: ${file.name}`, onclick: () => askRemove(file) }, icon('trash')));
 }
@@ -204,7 +231,7 @@ async function save(file, button, label) {
   button.setAttribute('aria-busy', 'true');
   label.textContent = '0%';
   try {
-    const blob = await download(session.gh, file, { onProgress: (p) => { label.textContent = `${Math.floor(p * 100)}%`; button.style.setProperty('--p', p); } });
+    const blob = await download(session.gh, file, { key: file.v === 2 ? personal.key : null, onProgress: (p) => { label.textContent = `${Math.floor(p * 100)}%`; button.style.setProperty('--p', p); } });
     const url = URL.createObjectURL(blob);
     const link = h('a', { href: url, download: file.name });
     document.body.append(link);
@@ -224,6 +251,7 @@ async function save(file, button, label) {
 
 function askRemove(file) {
   $('confirm-name').textContent = file.name;
+  $('confirm-hint').textContent = file.v === 2 ? 'אי אפשר לשחזר אותו אחר כך.' : 'הקובץ ייעלם אצל כולם, ואי אפשר לשחזר אותו.';
   $('confirm').returnValue = 'no';
   $('confirm').onclose = async () => {
     if ($('confirm').returnValue !== 'yes') return;
@@ -245,9 +273,14 @@ function askRemove(file) {
 const uploads = createUploads({
   getSession: () => session,
   onChange: updateBeam,
-  onUploaded: (file) => { changes += 1; files = [file, ...files]; renderFiles(); },
+  onUploaded: (file) => { changes += 1; if (file.v === 2) personal.remember(file); files = [file, ...files]; renderFiles(); },
 });
-$('picker').addEventListener('change', (e) => { uploads.add([...e.target.files]); e.target.value = ''; });
+$('picker').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+
+function addFiles(list) {
+  if (isLocked()) return toast('קודם פותחים את התיקייה האישית.');
+  uploads.add(list, view === 'mine' ? personal.key : null);
+}
 
 let dragDepth = 0;
 function updateBeam() { beam.setPower(dragDepth ? POWER.drag : uploads.isBusy() ? POWER.busy : POWER.idle); }
@@ -263,7 +296,7 @@ addEventListener('drop', (e) => {
   const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
   const picked = items.filter((i) => !i.webkitGetAsEntry?.()?.isDirectory).map((i) => i.getAsFile());
   if (picked.length < items.length) toast('אי אפשר להעלות תיקייה. כווצו אותה לקובץ ZIP.');
-  uploads.add(picked);
+  addFiles(picked);
 });
 
 /* ---------- wiring ---------- */
@@ -292,7 +325,7 @@ for (const hint of document.querySelectorAll('[data-strength]')) {
   const idle = hint.textContent;
   const input = $(hint.dataset.strength);
   const show = () => {
-    const problem = input.value && passwordProblem(input.value, session?.names);
+    const problem = input.value && passwordProblem(input.value, session?.names, Number(hint.dataset.min) || undefined);
     const advice = problem ? { good: false, text: problem } : passwordAdvice(input.value);
     hint.dataset.state = !input.value ? '' : advice.good ? 'good' : 'weak';
     hint.textContent = input.value ? advice.text : idle;

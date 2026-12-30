@@ -1,5 +1,5 @@
 import { ApiError } from './github.js';
-import { toBase64 } from './vault.js';
+import { toBase64, encryptBytes, decryptBytes, sealDetails } from './vault.js';
 
 const MB = 1024 * 1024;
 // Small enough that a dropped phone connection only repeats a few seconds of work.
@@ -38,8 +38,9 @@ export async function withRetry(action, { signal, onWait, sleep = pause } = {}) 
   }
 }
 
-/** `done` holds finished parts, so calling again after a failure continues where it stopped. */
-export async function upload(gh, file, by, done, { onProgress, onWait, signal } = {}) {
+/** `done` holds finished parts, so calling again after a failure continues where it stopped.
+    With `key` (a personal folder) everything is encrypted before it leaves the browser. */
+export async function upload(gh, file, by, done, { key, onProgress, onWait, signal } = {}) {
   const count = Math.max(1, Math.ceil(file.size / PART_SIZE));
   for (let i = done.length; i < count; i += 1) {
     signal?.throwIfAborted();
@@ -50,8 +51,9 @@ export async function upload(gh, file, by, done, { onProgress, onWait, signal } 
     } catch {
       throw new Error('אי אפשר לקרוא את הקובץ. ייתכן שהוא הוזז, נמחק או השתנה.');
     }
-    const base64 = toBase64(bytes);
-    const expected = await blobSha(bytes);
+    const sent = key ? await encryptBytes(key, bytes) : bytes;
+    const base64 = toBase64(sent);
+    const expected = await blobSha(sent);
     const report = (part) => onProgress?.(file.size ? (i * PART_SIZE + part * bytes.length) / file.size : part);
     const { sha } = await withRetry(() => gh.createBlob(base64, { onProgress: report, signal }), { signal, onWait });
     if (sha !== expected) throw new Error('הקובץ השתבש בדרך. נסו שוב.');
@@ -59,10 +61,14 @@ export async function upload(gh, file, by, done, { onProgress, onWait, signal } 
     report(1);
   }
   // Not retried: a lost reply could otherwise publish the same file twice.
-  return gh.publish({ v: 1, name: file.name, size: file.size, by, parts: done }, signal);
+  const details = { name: file.name, parts: done };
+  if (!key) return gh.publish({ v: 1, size: file.size, by, ...details }, signal);
+  // The sealed list of parts also proves that nobody swapped or reordered them.
+  const saved = await gh.publish({ v: 2, size: file.size, by, secret: await sealDetails(key, details) }, signal, done);
+  return { ...saved, ...details };
 }
 
-export async function download(gh, meta, { onProgress, signal } = {}) {
+export async function download(gh, meta, { key, onProgress, signal } = {}) {
   const chunks = [];
   let received = 0;
   for (const part of meta.parts) {
@@ -72,8 +78,9 @@ export async function download(gh, meta, { onProgress, signal } = {}) {
     }, { signal });
     if (await blobSha(bytes) !== part.sha) throw new Error('הקובץ השתבש בדרך. נסו להוריד שוב.');
     // A Blob per part lets the browser move finished parts out of memory.
-    chunks.push(new Blob([bytes]));
-    received += bytes.length;
+    const plain = key ? await decryptBytes(key, bytes) : bytes;
+    chunks.push(new Blob([plain]));
+    received += plain.length;
     onProgress?.(meta.size ? received / meta.size : 1);
   }
   return new Blob(chunks, { type: 'application/octet-stream' });

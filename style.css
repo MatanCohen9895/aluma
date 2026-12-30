@@ -82,6 +82,12 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .task[data-status=done] .task-note { color: var(--good); }
 .task[data-status=failed] .task-note, .task[data-status=rejected] .task-note { grid-column: 1 / -1; grid-row: 2; color: var(--danger); padding-bottom: .5rem; }
 
+.views { display: flex; width: fit-content; gap: .25rem; padding: .25rem; margin-bottom: 1.5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.views button { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 500; transition: background-color .18s, color .18s; }
+.views button:hover { color: var(--text); } .views [aria-pressed=true] { background: var(--raised); color: var(--ice); } .views svg { width: 1.125rem; height: 1.125rem; }
+.folder { width: min(26rem, 100%); margin: 2rem auto; } p.folder { text-align: center; color: var(--muted); }
+.yard-btns { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
+.bay:has(:disabled) { cursor: not-allowed; } .bay:has(:disabled) .bay-title { background: var(--raised); color: var(--muted); scale: none; } .bay input:disabled { cursor: not-allowed; }
 .yard-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; } .yard-head p { color: var(--muted); font-variant-numeric: tabular-nums; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .875rem 1.25rem; margin-bottom: 1rem; border-radius: var(--r); background: #33270f; color: var(--warn); overflow-wrap: anywhere; } .notice .btn { color: var(--text); }
 .files { overflow: hidden; border-radius: var(--r); background: var(--surface); }
@@ -99,6 +105,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .badge[data-tone="3"] { background: #d4b6ff; color: #2b0f52; } .badge[data-tone="4"] { background: #ffacb4; color: #48060f; } .badge[data-tone="5"] { background: #ece08c; color: #332c00; }
 .get { background: var(--raised) !important; border-color: #3c4c66; color: var(--ice) !important; font-variant-numeric: tabular-nums; } .get:hover { background: var(--ice) !important; color: #08121d !important; }
 .get[aria-busy] { cursor: progress; color: var(--text) !important; background: linear-gradient(to left, #22659a calc(var(--p, 0) * 100%), var(--raised) 0) !important; }
+.get:disabled { cursor: not-allowed; }
 .del:hover { background: #42201f; color: var(--danger); }
 .empty { display: grid; justify-items: center; gap: .375rem; padding: 3.5rem 1rem; text-align: center; border: 1px dashed var(--line); border-radius: var(--r); } .empty p { max-width: 26rem; text-wrap: balance; color: var(--muted); }
 
