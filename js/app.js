@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { GitHub } from './github.js';
-import { seal, open, passwordProblem, toBase64 } from './vault.js';
+import { seal, open, passwordProblem, passwordAdvice, toBase64 } from './vault.js';
 import { download } from './transfer.js';
 import { createBeam } from './beam.js';
 import { createUploads } from './uploads.js';
@@ -293,8 +293,9 @@ for (const hint of document.querySelectorAll('[data-strength]')) {
   const input = $(hint.dataset.strength);
   const show = () => {
     const problem = input.value && passwordProblem(input.value, session?.names);
-    hint.dataset.state = !input.value ? '' : problem ? 'weak' : 'good';
-    hint.textContent = !input.value ? idle : problem || (input.value.length < 18 ? 'סיסמה סבירה. ארוכה יותר תהיה חזקה יותר.' : 'סיסמה חזקה.');
+    const advice = problem ? { good: false, text: problem } : passwordAdvice(input.value);
+    hint.dataset.state = !input.value ? '' : advice.good ? 'good' : 'weak';
+    hint.textContent = input.value ? advice.text : idle;
   };
   input.addEventListener('input', show);
   input.form.addEventListener('reset', () => setTimeout(show));

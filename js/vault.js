@@ -2,7 +2,7 @@
 const ITERATIONS = 1_000_000;
 const MIN_ITERATIONS = 600_000;
 const MAX_ITERATIONS = 5_000_000;
-export const MIN_PASSWORD = 12;
+export const MIN_PASSWORD = 8;
 
 export class WrongPassword extends Error {}
 
@@ -52,4 +52,17 @@ export function passwordProblem(password, names = []) {
   const lower = password.toLowerCase();
   const name = names.flatMap((n) => n.split(/\s+/)).find((w) => w.length > 2 && lower.includes(w.toLowerCase()));
   return name ? `הסיסמה כוללת את השם "${name}". עדיף מילים לא קשורות.` : '';
+}
+
+const SHIFTED = '!@#$%^&*()';
+const KEYBOARD_RUNS = ['1q2w', '2w3e', '3e4r', 'q1w2', 'qwer', 'asdf', 'zxcv', '1qaz', '2wsx', '1234'];
+
+/** Advice for a password that is allowed. The user decides, so this never blocks. */
+export function passwordAdvice(password) {
+  const plain = password.toLowerCase().replace(/[!@#$%^&*()]/g, (c) => (SHIFTED.indexOf(c) + 1) % 10);
+  if (/^(.+)\1+$/.test(plain) || KEYBOARD_RUNS.some((run) => plain.includes(run))) {
+    return { good: false, text: 'אפשרי, אבל זה דפוס מקלדת מוכר או חזרה, וקל לנחש אותו.' };
+  }
+  if (password.length < 12) return { good: false, text: 'אפשרי, אבל סיסמה קצרה קלה יותר לפיצוח.' };
+  return { good: true, text: password.length < 18 ? 'סיסמה סבירה. ארוכה יותר תהיה חזקה יותר.' : 'סיסמה חזקה.' };
 }

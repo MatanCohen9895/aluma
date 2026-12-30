@@ -12,6 +12,8 @@ const MESSAGES = {
 const RAW = 'application/vnd.github.raw+json';
 const REF_PREFIX = 'refs/heads/f/';
 
+const denied = (e) => e.kind === 'missing' || e.kind === 'forbidden';
+
 export class ApiError extends Error {
   constructor(kind, { status = 0, detail = '', wait = 0 } = {}) {
     super(MESSAGES[kind]);
@@ -94,12 +96,19 @@ export class GitHub {
   async writeKey(box, contentBase64) {
     let sha;
     try { ({ sha } = await this.json(this.keyPath)); } catch (e) { if (e.kind !== 'missing') throw e; }
-    await this.json(this.keyPath, { method: 'PUT', body: { message: 'update', content: contentBase64, ...(sha && { sha }) } });
+    try {
+      await this.json(this.keyPath, { method: 'PUT', body: { message: 'update', content: contentBase64, ...(sha && { sha }) } });
+    } catch (e) {
+      throw denied(e) ? new Error(`לקוד הגישה אין הרשאת כתיבה למאגר ${this.config.keyRepo}. ב-GitHub עורכים את הקוד, מסמנים את המאגר תחת Repository access, ובוחרים Contents: Read and write.`) : e;
+    }
   }
 
   /** Refuses a public files repo, and gives an empty one the first commit that blobs need. */
   async prepareFilesRepo() {
-    const info = await this.json(this.files);
+    let info;
+    try { info = await this.json(this.files); } catch (e) {
+      throw denied(e) ? new Error(`קוד הגישה תקין, אבל לא סומן בו המאגר ${this.config.filesRepo}. ב-GitHub עורכים את הקוד, ותחת Repository access מסמנים את ${this.config.filesRepo} ואת ${this.config.keyRepo}.`) : e;
+    }
     if (!info.private) throw new Error(`המאגר ${this.config.filesRepo} ציבורי. צריך להפוך אותו לפרטי ב-GitHub לפני שממשיכים.`);
     try {
       await this.json(`${this.files}/contents/README.md`);
