@@ -12,6 +12,7 @@ export function toBase64(bytes) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+export const packJson = (value) => toBase64(new TextEncoder().encode(JSON.stringify(value)));
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 async function deriveKey(password, salt, iterations) {

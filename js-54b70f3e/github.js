@@ -123,11 +123,24 @@ export class GitHub {
     await this.json(path, { method: 'PUT', body: { message: 'folder', content: contentBase64, sha } });
   }
 
-  async removeFolder(name) {
-    const path = this.folderPath(name);
+  removeFolder(name) { return this.removeContent(this.folderPath(name)); }
+
+  pushPath(id) { return `${this.files}/contents/push/${id}.json`; }
+  async savePush(id, contentBase64) {
+    try {
+      await this.json(this.pushPath(id), { method: 'PUT', body: { message: 'push', content: contentBase64 } });
+    } catch (e) {
+      if (e.status !== 422) throw e; // 422: this device is already saved
+    }
+  }
+  removePush(id) { return this.removeContent(this.pushPath(id)); }
+  /** Starts the workflow that sends the notifications. */
+  notify(payload) { return this.request(`${this.files}/dispatches`, { method: 'POST', body: { event_type: 'uploaded', client_payload: payload } }); }
+
+  async removeContent(path) {
     try {
       const { sha } = await this.json(path);
-      await this.request(path, { method: 'DELETE', body: { message: 'folder', sha } });
+      await this.request(path, { method: 'DELETE', body: { message: 'remove', sha } });
     } catch (e) {
       if (e.kind !== 'missing') throw e; // already removed
     }

@@ -4,7 +4,7 @@ import { upload, MAX_FILE } from './transfer.js';
 const DONE_MS = 3000;
 
 /** One file at a time, as GitHub asks. A failed file never stops the ones after it. */
-export function createUploads({ getSession, onUploaded, onChange }) {
+export function createUploads({ getSession, onUploaded, onSharedDone, onChange }) {
   const tasks = new Set();
   let running = false;
 
@@ -26,8 +26,10 @@ export function createUploads({ getSession, onUploaded, onChange }) {
     if (running) return;
     running = true;
     let task;
-    while ((task = [...tasks].find((t) => t.status === 'waiting'))) await send(task);
+    let shared = 0; // one notification for the whole batch
+    while ((task = [...tasks].find((t) => t.status === 'waiting'))) if (await send(task) && !task.key) shared += 1;
     running = false;
+    if (shared) onSharedDone(shared);
   }
 
   async function send(task) {
@@ -45,9 +47,11 @@ export function createUploads({ getSession, onUploaded, onChange }) {
       set(task, 'done', task.key ? 'עלה לתיקייה האישית' : 'עלה למשותף');
       onUploaded(file);
       setTimeout(drop, DONE_MS, task); // the file is in the list below by now
+      return true;
     } catch (e) {
       if (e.name === 'AbortError') drop(task);
       else set(task, 'failed', e.message, e);
+      return false;
     }
   }
 

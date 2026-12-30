@@ -69,6 +69,11 @@ input + .check { margin-top: .375rem; }
 .bay:has(:focus-visible) .bay-title { outline: 2px solid var(--ion); outline-offset: 4px; }
 .bay-hint { color: var(--muted); font-size: .9375rem; text-align: center; }
 
+.folder-bay { position: relative; display: flex; align-items: center; gap: .5rem; width: fit-content; min-height: 2.75rem; margin: .5rem auto 0; padding: 0 1.25rem; border-radius: 999px; color: var(--ice); font-weight: 500; cursor: pointer; transition: background-color .18s; }
+.folder-bay:hover { background: var(--raised); } .folder-bay input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; } .folder-bay svg { width: 1.25rem; height: 1.25rem; }
+.folder-bay:has(:focus-visible) { outline: 2px solid var(--ion); } .folder-bay:has(:disabled) { color: var(--muted); cursor: not-allowed; } .folder-bay input:disabled { cursor: not-allowed; }
+.icon-btn[aria-pressed=true] { color: var(--ion); }
+.updated { margin-inline-start: .5rem; white-space: nowrap; }
 .tasks { width: min(40rem, 100%); margin: 2rem auto 0; padding: .5rem 1.25rem; border: 1px solid var(--line); border-radius: var(--r); background: rgb(15 20 30 / .92); }
 .tasks h2 { font-size: 1rem; padding: .5rem 0; }
 #tasks { max-height: 17rem; overflow-y: auto; scrollbar-width: thin; }

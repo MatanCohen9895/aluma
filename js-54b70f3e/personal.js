@@ -1,10 +1,9 @@
 // The personal folder: its password screens, and the names of its files once it is open.
 import { $, onSubmit, toast } from './dom.js';
 import { validDetails } from './github.js';
-import { seal, open, newFolderKey, importFolderKey, openDetails, passwordProblem, toBase64, WrongPassword } from './vault.js';
+import { seal, open, newFolderKey, importFolderKey, openDetails, passwordProblem, packJson, WrongPassword } from './vault.js';
 
 const PANELS = ['folder-loading', 'folder-create', 'folder-open'];
-const pack = (box) => toBase64(new TextEncoder().encode(JSON.stringify(box)));
 
 /** The key lives only in this page's memory, so a reload locks the folder again. */
 export function createPersonal({ getSession, onOpen, onReset }) {
@@ -56,7 +55,7 @@ export function createPersonal({ getSession, onOpen, onReset }) {
     await checkNew(password, $('folder-confirm').value);
     const secret = { key: newFolderKey() };
     try {
-      await gh.writeFolder(name, pack(await seal(password, secret)), { create: true });
+      await gh.writeFolder(name, packJson(await seal(password, secret)), { create: true });
     } catch (e) {
       if (e.kind === 'conflict' && await gh.readFolder(name)) throw new Error('כבר הוגדרה סיסמה לתיקייה הזאת. רעננו את הדף כדי לפתוח אותה.');
       throw e;
@@ -103,7 +102,7 @@ export function createPersonal({ getSession, onOpen, onReset }) {
     const { gh, name } = getSession();
     const secret = await open($('folder-current').value, await gh.readFolder(name));
     await checkNew($('folder-next').value, $('folder-next-confirm').value);
-    await gh.writeFolder(name, pack(await seal($('folder-next').value, secret)), { create: false });
+    await gh.writeFolder(name, packJson(await seal($('folder-next').value, secret)), { create: false });
     dialog.close();
     toast('הסיסמה האישית הוחלפה.');
   });

@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://api.github.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#07090f">
 <title>אלומה | העברת קבצים</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=c480154b">
-<script type="module" src="js-c480154b/app.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=54b70f3e">
+<script type="module" src="js-54b70f3e/app.js"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -19,6 +21,8 @@
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9m-5 4.5 5-5 5 5M5 4h14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8.500 0 1 13h9l1-13M10 11v5m4-5v5"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M12 11 20 3m-4 4 3 3M13 15.500a4.500 4.500 0 1 1-9 0 4.500 4.500 0 0 1 9 0Z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.500 19V5.500H10l2 2.500h8.500V19z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5m5-12 4 4-4 4m4-4H9"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5l2.500 2.500M19.500 4v5.500H14"/></symbol>
@@ -33,6 +37,7 @@
     <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
     <strong>אלומה</strong>
     <span id="who" class="who"></span>
+    <button id="open-alerts" class="icon-btn" type="button" aria-label="התראות" title="התראות" aria-pressed="false"><svg aria-hidden="true"><use href="#i-bell"/></svg></button>
     <button id="open-settings" class="icon-btn" type="button" aria-label="סיסמה ושמות" title="סיסמה ושמות"><svg aria-hidden="true"><use href="#i-key"/></svg></button>
     <button id="logout" class="icon-btn" type="button" aria-label="יציאה" title="יציאה"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
   </header>
@@ -43,6 +48,7 @@
       <span id="landing" class="bay-title"><svg aria-hidden="true"><use href="#i-upload"/></svg><span id="bay-text">העלאה למשותף</span></span>
       <span class="bay-hint"><span class="drag-hint">אפשר גם לגרור לכל מקום במסך. </span>עד 500MB לקובץ</span>
     </label>
+    <label id="folder-bay" class="folder-bay"><input id="folder-picker" type="file" webkitdirectory><svg aria-hidden="true"><use href="#i-folder"/></svg>העלאת תיקייה שלמה</label>
     <section id="tasks-box" class="tasks" aria-labelledby="tasks-title" hidden>
       <h2 id="tasks-title">העלאות</h2>
       <ul id="tasks"></ul>
@@ -55,7 +61,7 @@
       <button type="button" data-view="mine" aria-pressed="false"><svg aria-hidden="true"><use href="#i-lock"/></svg>האישי שלי</button>
     </div>
     <header class="yard-head">
-      <div><h1>קבצים</h1><p id="summary"></p></div>
+      <div><h1>קבצים</h1><p><span id="summary"></span> <span id="updated" class="updated"></span></p></div>
       <div class="yard-btns"><button id="folder-change" class="btn quiet" type="button" hidden>החלפת סיסמה</button><button id="refresh" class="btn quiet" type="button"><svg aria-hidden="true"><use href="#i-refresh"/></svg>רענון</button></div>
     </header>
     <div id="notice" class="notice" role="alert" hidden></div>
@@ -174,6 +180,15 @@
     <label class="check"><input type="checkbox" data-reveal="folder-current folder-next folder-next-confirm">הצגת הסיסמאות</label>
     <p class="error" role="alert"></p>
     <div class="actions"><button class="btn primary">שמירה</button><button class="btn quiet" type="button" data-close>ביטול</button></div>
+  </form>
+</dialog>
+
+<dialog id="alerts" aria-labelledby="alerts-title">
+  <form>
+    <div class="dialog-head"><h2 id="alerts-title">התראות</h2><button class="icon-btn" type="button" data-close aria-label="סגירה"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p id="alerts-text" role="status"></p>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button id="alerts-toggle" class="btn primary"></button><button class="btn quiet" type="button" data-close>סגירה</button></div>
   </form>
 </dialog>
 

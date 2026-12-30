@@ -1,10 +1,13 @@
 import { CONFIG } from './config.js';
 import { GitHub } from './github.js';
-import { seal, open, passwordProblem, passwordAdvice, toBase64 } from './vault.js';
+import { seal, open, passwordProblem, passwordAdvice, packJson } from './vault.js';
 import { download } from './transfer.js';
 import { createBeam } from './beam.js';
 import { createUploads } from './uploads.js';
 import { createPersonal } from './personal.js';
+import { createAlerts } from './alerts.js';
+import { zipFolder, readEntry } from './zip.js';
+import { MAX_FILE } from './transfer.js';
 import { $, h, icon, formatSize, formatDate, fileKind, toast, onSubmit, quoted } from './dom.js';
 
 const STORE = 'aluma-session';
@@ -72,7 +75,8 @@ function enter(secret) {
   setTimeout(updateBeam, 700);
   showView('shared');
   refresh();
-  setInterval(() => document.visibilityState === 'visible' && refresh(true), REFRESH_MS);
+  setInterval(() => (document.visibilityState === 'visible' || alerts.needsPage()) && refresh(true), REFRESH_MS);
+  alerts.render();
 }
 
 /* ---------- password, names and token ---------- */
@@ -91,7 +95,7 @@ async function saveSecret(password, secret) {
   const gh = new GitHub(CONFIG, secret.token);
   await gh.prepareFilesRepo();
   const box = await seal(password, secret);
-  await gh.writeKey(box, toBase64(new TextEncoder().encode(JSON.stringify(box))));
+  await gh.writeKey(box, packJson(box));
 }
 
 onSubmit($('login'), 'פותח…', async () => {
@@ -142,6 +146,7 @@ const personal = createPersonal({
   onOpen: async () => { await personal.reveal(files); showView(view); },
   onReset: () => { changes += 1; files = files.filter((f) => f.v !== 2 || f.by !== session.name); renderFiles(); },
 });
+const alerts = createAlerts({ getSession: () => session });
 const isLocked = () => view === 'mine' && !personal.key;
 const visible = () => (view === 'mine' ? personal.list(files) : files.filter((f) => f.v === 1));
 
@@ -150,6 +155,7 @@ function showView(next) {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
   const locked = isLocked();
   $('picker').disabled = locked;
+  $('folder-picker').disabled = locked;
   $('bay-text').textContent = locked ? 'התיקייה נעולה' : view === 'mine' ? 'העלאה לאישי שלי' : 'העלאה למשותף';
   $('folder-change').hidden = view !== 'mine' || locked;
   $('files').hidden = locked;
@@ -172,6 +178,7 @@ function setNotice(text, action) {
 
 let refreshing = false;
 let loaded = false;
+let updated = null; // time of the last list that arrived
 let changes = 0; // local uploads and deletions; a list read before one of them is stale
 async function refresh(quiet = false) {
   if (refreshing) return;
@@ -181,6 +188,8 @@ async function refresh(quiet = false) {
   try {
     const result = await session.gh.list();
     loaded = true;
+    updated = new Date();
+    alerts.check(result.files);
     await personal.reveal(result.files);
     if (seen === changes) files = result.files;
     const total = files.reduce((sum, f) => sum + f.size, 0);
@@ -200,6 +209,7 @@ function renderFiles() {
   const shown = visible();
   const total = shown.reduce((sum, f) => sum + f.size, 0);
   $('summary').textContent = isLocked() ? 'נעולה' : !loaded ? 'טוען…' : shown.length === 0 ? 'אין קבצים כרגע' : `${shown.length === 1 ? 'קובץ אחד' : `${shown.length} קבצים`}, ${formatSize(total)}`;
+  $('updated').textContent = updated && !isLocked() ? `עודכן ב-${updated.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}` : '';
   $('empty').hidden = !loaded || isLocked() || shown.length > 0;
   $('empty-text').textContent = view === 'mine' ? 'קובץ שתעלו לכאן יוצפן בסיסמה האישית שלכם. אחרים לא יוכלו לפתוח אותו.' : 'קובץ שתעלו מהטלפון או מהמחשב יופיע כאן מיד, לכל מי שנכנס לאתר.';
   $('files').classList.toggle('loading', !loaded && $('notice').hidden);
@@ -275,7 +285,8 @@ function askRemove(file) {
 const uploads = createUploads({
   getSession: () => session,
   onChange: updateBeam,
-  onUploaded: (file) => { changes += 1; if (file.v === 2) personal.remember(file); files = [file, ...files]; renderFiles(); },
+  onSharedDone: (count) => alerts.announce(count),
+  onUploaded: (file) => { changes += 1; alerts.seen(file); if (file.v === 2) personal.remember(file); files = [file, ...files]; renderFiles(); },
 });
 $('picker').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
 
@@ -283,6 +294,28 @@ function addFiles(list) {
   if (isLocked()) return toast('קודם פותחים את התיקייה האישית.');
   uploads.add(list, view === 'mine' ? personal.key : null);
 }
+
+/** `read` returns [{ path, file }]. The destination is fixed now, even if the tab changes while packing. */
+async function addFolder(name, read) {
+  if (isLocked()) return toast('קודם פותחים את התיקייה האישית.');
+  const key = view === 'mine' ? personal.key : null;
+  try {
+    const entries = await read();
+    if (!entries.length) throw new Error('אין בה קבצים.');
+    const size = entries.reduce((sum, e) => sum + e.file.size, 0);
+    if (size > MAX_FILE) throw new Error(`היא גדולה מדי: ${formatSize(size)}. המקסימום הוא 500MB.`);
+    toast(`אורז את ${quoted(name)}…`);
+    uploads.add([await zipFolder(name, entries)], key);
+  } catch (e) {
+    setNotice(`התיקייה ${quoted(name)} לא עלתה. ${e.message}`);
+  }
+}
+$('folder-picker').addEventListener('change', (e) => {
+  const entries = [...e.target.files].map((file) => ({ path: file.webkitRelativePath, file }));
+  e.target.value = '';
+  if (entries.length) addFolder(entries[0].path.split('/')[0], async () => entries);
+});
+$('folder-bay').hidden = !('webkitdirectory' in $('folder-picker'));
 
 let dragDepth = 0;
 function updateBeam() { beam.setPower(dragDepth ? POWER.drag : uploads.isBusy() ? POWER.busy : POWER.idle); }
@@ -296,9 +329,11 @@ addEventListener('drop', (e) => {
   if (!isFileDrag(e)) return;
   setDrag(0);
   const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
+  // Everything must be taken from the event now; it is empty after the first await.
+  const folders = items.map((i) => i.webkitGetAsEntry?.()).filter((entry) => entry?.isDirectory);
   const picked = items.filter((i) => !i.webkitGetAsEntry?.()?.isDirectory).map((i) => i.getAsFile());
-  if (picked.length < items.length) toast('אי אפשר להעלות תיקייה. כווצו אותה לקובץ ZIP.');
-  addFiles(picked);
+  if (picked.length) addFiles(picked);
+  for (const folder of folders) addFolder(folder.name, () => readEntry(folder));
 });
 
 /* ---------- wiring ---------- */
@@ -306,9 +341,10 @@ addEventListener('drop', (e) => {
 $('gate-offline').querySelector('button').addEventListener('click', start);
 $('refresh').addEventListener('click', () => refresh());
 $('open-settings').addEventListener('click', () => openSettings());
-$('logout').addEventListener('click', () => {
+$('logout').addEventListener('click', async () => {
   if (uploads.isBusy() && !confirm('יש העלאה באמצע. לצאת ולבטל אותה?')) return;
   leaving = true;
+  await alerts.disable().catch(() => {}); // leaving must work offline too
   sessionStorage.removeItem(STORE);
   localStorage.removeItem(STORE);
   location.reload();
