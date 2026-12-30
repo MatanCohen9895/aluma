@@ -65,7 +65,7 @@ export function toast(text) {
 export function onSubmit(form, busyText, action) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const button = form.querySelector('.btn.primary');
+    const button = form.querySelector('button:not([type])');
     const error = form.querySelector('.error');
     const text = button.textContent;
     error.textContent = '';

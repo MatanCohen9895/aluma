@@ -3,7 +3,6 @@ const ITERATIONS = 1_000_000;
 const MIN_ITERATIONS = 600_000;
 const MAX_ITERATIONS = 5_000_000;
 export const MIN_PASSWORD = 8;
-export const MIN_PERSONAL = 12;
 const IV_BYTES = 12;
 
 export class WrongPassword extends Error {}
@@ -65,8 +64,8 @@ export const sealDetails = async (key, details) => toBase64(await encryptBytes(k
 export const openDetails = async (key, text) => JSON.parse(new TextDecoder().decode(await decryptBytes(key, fromBase64(text))));
 
 /** Returns a Hebrew explanation when the password is too weak, otherwise ''. */
-export function passwordProblem(password, names = [], min = MIN_PASSWORD) {
-  if (password.length < min) return `צריך לפחות ${min} תווים. חסרים עוד ${min - password.length}.`;
+export function passwordProblem(password, names = []) {
+  if (password.length < MIN_PASSWORD) return `צריך לפחות ${MIN_PASSWORD} תווים. חסרים עוד ${MIN_PASSWORD - password.length}.`;
   if (new Set(password).size < 6) return 'יש יותר מדי תווים שחוזרים על עצמם.';
   if (/12345|qwerty|password|סיסמה/i.test(password)) return 'הסיסמה כוללת רצף נפוץ שקל לנחש.';
   const lower = password.toLowerCase();

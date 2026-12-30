@@ -139,6 +139,7 @@ onSubmit($('settings').querySelector('form'), 'שומר…', async () => {
 const personal = createPersonal({
   getSession: () => session,
   onOpen: async () => { await personal.reveal(files); showView(view); },
+  onReset: () => { changes += 1; files = files.filter((f) => f.v !== 2 || f.by !== session.name); renderFiles(); },
 });
 const isLocked = () => view === 'mine' && !personal.key;
 const visible = () => (view === 'mine' ? personal.list(files) : files.filter((f) => f.v === 1));
@@ -325,7 +326,7 @@ for (const hint of document.querySelectorAll('[data-strength]')) {
   const idle = hint.textContent;
   const input = $(hint.dataset.strength);
   const show = () => {
-    const problem = input.value && passwordProblem(input.value, session?.names, Number(hint.dataset.min) || undefined);
+    const problem = input.value && passwordProblem(input.value, session?.names);
     const advice = problem ? { good: false, text: problem } : passwordAdvice(input.value);
     hint.dataset.state = !input.value ? '' : advice.good ? 'good' : 'weak';
     hint.textContent = input.value ? advice.text : idle;

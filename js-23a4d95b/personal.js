@@ -1,13 +1,13 @@
 // The personal folder: its password screens, and the names of its files once it is open.
 import { $, onSubmit, toast } from './dom.js';
 import { validDetails } from './github.js';
-import { seal, open, newFolderKey, importFolderKey, openDetails, passwordProblem, toBase64, MIN_PERSONAL, WrongPassword } from './vault.js';
+import { seal, open, newFolderKey, importFolderKey, openDetails, passwordProblem, toBase64, WrongPassword } from './vault.js';
 
 const PANELS = ['folder-loading', 'folder-create', 'folder-open'];
 const pack = (box) => toBase64(new TextEncoder().encode(JSON.stringify(box)));
 
 /** The key lives only in this page's memory, so a reload locks the folder again. */
-export function createPersonal({ getSession, onOpen }) {
+export function createPersonal({ getSession, onOpen, onReset }) {
   let key = null;
   let asking = 0; // a slow answer must not open a form after the user left the tab
   const details = new Map(); // file id -> { name, parts } or { locked }
@@ -33,7 +33,7 @@ export function createPersonal({ getSession, onOpen }) {
   /** A personal password equal to the site password would protect nothing. */
   async function checkNew(password, confirm) {
     const { gh, names } = getSession();
-    const problem = passwordProblem(password, names, MIN_PERSONAL);
+    const problem = passwordProblem(password, names);
     if (problem) throw new Error(problem);
     if (password !== confirm) throw new Error('שתי הסיסמאות לא זהות.');
     const site = await gh.readKey();
@@ -69,6 +69,26 @@ export function createPersonal({ getSession, onOpen }) {
     const secret = await open($('folder-password').value, await gh.readFolder(name));
     $('folder-open').reset();
     await unlock(secret);
+  });
+
+  const resetDialog = $('folder-reset');
+  $('folder-forgot').addEventListener('click', () => {
+    resetDialog.querySelector('form').reset();
+    resetDialog.querySelector('.error').textContent = '';
+    $('folder-reset-name').textContent = getSession().name;
+    resetDialog.showModal();
+  });
+  onSubmit(resetDialog.querySelector('form'), 'מוחק…', async () => {
+    const { gh, name } = getSession();
+    const { files } = await gh.list();
+    // The password goes last, so a failure midway leaves a folder that can be reset again.
+    for (const f of files) if (f.v === 2 && f.by === name) await gh.remove(f.id);
+    await gh.removeFolder(name);
+    resetDialog.close();
+    onReset();
+    $('folder-open').reset();
+    panel('folder-create');
+    toast('התיקייה נמחקה. עכשיו בוחרים סיסמה חדשה.');
   });
 
   const dialog = $('folder-settings');

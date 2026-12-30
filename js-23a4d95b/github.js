@@ -123,6 +123,16 @@ export class GitHub {
     await this.json(path, { method: 'PUT', body: { message: 'folder', content: contentBase64, sha } });
   }
 
+  async removeFolder(name) {
+    const path = this.folderPath(name);
+    try {
+      const { sha } = await this.json(path);
+      await this.request(path, { method: 'DELETE', body: { message: 'folder', sha } });
+    } catch (e) {
+      if (e.kind !== 'missing') throw e; // already removed
+    }
+  }
+
   /** Refuses a public files repo, and gives an empty one the first commit that blobs need. */
   async prepareFilesRepo() {
     let info;

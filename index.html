@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#07090f">
 <title>אלומה | העברת קבצים</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=20bf8eb2">
-<script type="module" src="js-20bf8eb2/app.js"></script>
+<link rel="stylesheet" href="style.css?v=23a4d95b">
+<script type="module" src="js-23a4d95b/app.js"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -65,7 +65,7 @@
       <p class="hint">בחרו סיסמה שרק אתם יודעים. הקבצים יוצפנו בה כבר במכשיר שלכם, ואף אחד אחר לא יוכל לפתוח אותם.</p>
       <label for="folder-new">סיסמה אישית</label>
       <input id="folder-new" type="password" autocomplete="new-password" aria-describedby="folder-help" required>
-      <p class="hint" id="folder-help" data-strength="folder-new" data-min="12">לפחות 12 תווים, ולא הסיסמה של האתר.</p>
+      <p class="hint" id="folder-help" data-strength="folder-new">לפחות 8 תווים, ולא הסיסמה של האתר.</p>
       <label for="folder-confirm">אותה סיסמה שוב</label>
       <input id="folder-confirm" type="password" autocomplete="new-password" required>
       <label class="check"><input type="checkbox" data-reveal="folder-new folder-confirm">הצגת הסיסמה</label>
@@ -80,6 +80,7 @@
       <label class="check"><input type="checkbox" data-reveal="folder-password">הצגת הסיסמה</label>
       <p class="error" role="alert"></p>
       <button class="btn primary wide">פתיחה</button>
+      <button id="folder-forgot" class="btn quiet wide" type="button">שכחתי את הסיסמה</button>
     </form>
     <ul id="files" class="files" aria-label="קבצים"></ul>
     <div id="empty" class="empty" hidden>
@@ -162,12 +163,23 @@
     <input id="folder-current" autofocus type="password" autocomplete="current-password" required>
     <label for="folder-next">סיסמה חדשה</label>
     <input id="folder-next" type="password" autocomplete="new-password" aria-describedby="folder-next-help" required>
-    <p class="hint" id="folder-next-help" data-strength="folder-next" data-min="12">לפחות 12 תווים, ולא הסיסמה של האתר.</p>
+    <p class="hint" id="folder-next-help" data-strength="folder-next">לפחות 8 תווים, ולא הסיסמה של האתר.</p>
     <label for="folder-next-confirm">סיסמה חדשה שוב</label>
     <input id="folder-next-confirm" type="password" autocomplete="new-password" required>
     <label class="check"><input type="checkbox" data-reveal="folder-current folder-next folder-next-confirm">הצגת הסיסמאות</label>
     <p class="error" role="alert"></p>
     <div class="actions"><button class="btn primary">שמירה</button><button class="btn quiet" type="button" data-close>ביטול</button></div>
+  </form>
+</dialog>
+
+<dialog id="folder-reset" aria-labelledby="folder-reset-title">
+  <form>
+    <h2 id="folder-reset-title">למחוק הכול ולהתחיל מחדש?</h2>
+    <p class="confirm-name">התיקייה האישית של <bdi id="folder-reset-name"></bdi></p>
+    <p class="hint">בלי הסיסמה אי אפשר לפתוח את הקבצים האישיים. כולם יימחקו לצמיתות, ואחר כך תבחרו סיסמה חדשה. הקבצים במשותף לא ישתנו.</p>
+    <label class="check"><input type="checkbox" required>זו התיקייה שלי, ואני רוצה למחוק את כל הקבצים שבה</label>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button class="btn danger">מחיקת הכול</button><button class="btn quiet" type="button" data-close autofocus>ביטול</button></div>
   </form>
 </dialog>
 
