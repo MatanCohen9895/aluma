@@ -14,7 +14,7 @@ export function createPersonal({ getSession, onOpen, onReset }) {
 
   function panel(id) {
     for (const p of PANELS) $(p).hidden = p !== id;
-    $(id)?.querySelector('input')?.focus();
+    $(id)?.querySelector('input:not([hidden])')?.focus();
   }
 
   async function ask() {
@@ -23,6 +23,8 @@ export function createPersonal({ getSession, onOpen, onReset }) {
     panel('folder-loading');
     try {
       const { gh, name } = getSession();
+      // A user name keeps the personal password apart from the site password in the browser's password list.
+      for (const field of document.querySelectorAll('[data-folder-user]')) field.defaultValue = name;
       const box = await gh.readFolder(name);
       if (turn === asking) panel(box ? 'folder-open' : 'folder-create');
     } catch (e) {
@@ -59,16 +61,16 @@ export function createPersonal({ getSession, onOpen, onReset }) {
       if (e.kind === 'conflict' && await gh.readFolder(name)) throw new Error('כבר הוגדרה סיסמה לתיקייה הזאת. רעננו את הדף כדי לפתוח אותה.');
       throw e;
     }
-    $('folder-create').reset();
     await unlock(secret);
+    setTimeout(() => $('folder-create').reset(), 1000);
     toast('התיקייה האישית מוכנה.');
   });
 
   onSubmit($('folder-open'), 'פותח…', async () => {
     const { gh, name } = getSession();
     const secret = await open($('folder-password').value, await gh.readFolder(name));
-    $('folder-open').reset();
     await unlock(secret);
+    setTimeout(() => $('folder-open').reset(), 1000);
   });
 
   const resetDialog = $('folder-reset');

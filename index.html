@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#07090f">
 <title>אלומה | העברת קבצים</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=23a4d95b">
-<script type="module" src="js-23a4d95b/app.js"></script>
+<link rel="stylesheet" href="style.css?v=c480154b">
+<script type="module" src="js-c480154b/app.js"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
@@ -61,6 +61,7 @@
     <div id="notice" class="notice" role="alert" hidden></div>
     <p id="folder-loading" class="folder" role="status" hidden></p>
     <form id="folder-create" class="folder" hidden>
+      <input type="text" autocomplete="username" data-folder-user hidden readonly>
       <h2>תיקייה אישית חדשה</h2>
       <p class="hint">בחרו סיסמה שרק אתם יודעים. הקבצים יוצפנו בה כבר במכשיר שלכם, ואף אחד אחר לא יוכל לפתוח אותם.</p>
       <label for="folder-new">סיסמה אישית</label>
@@ -74,6 +75,7 @@
       <button class="btn primary wide">יצירת התיקייה</button>
     </form>
     <form id="folder-open" class="folder" hidden>
+      <input type="text" autocomplete="username" data-folder-user hidden readonly>
       <h2>התיקייה האישית נעולה</h2>
       <label for="folder-password">הסיסמה האישית שלך</label>
       <input id="folder-password" type="password" autocomplete="current-password" required>
@@ -98,6 +100,7 @@
     <div id="gate-offline" hidden><p class="error" role="alert"></p><button class="btn primary wide" type="button">ניסיון נוסף</button></div>
 
     <form id="login" hidden>
+      <input type="text" autocomplete="username" value="אלומה" hidden readonly>
       <label for="login-password">סיסמה</label>
       <input id="login-password" type="password" autocomplete="current-password" required>
       <label class="check"><input type="checkbox" data-reveal="login-password">הצגת הסיסמה</label>
@@ -134,6 +137,7 @@
 <dialog id="settings" aria-labelledby="settings-title">
   <form>
     <div class="dialog-head"><h2 id="settings-title">סיסמה ושמות</h2><button class="icon-btn" type="button" data-close aria-label="סגירה"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <input type="text" autocomplete="username" value="אלומה" hidden readonly>
     <label for="set-current">סיסמה נוכחית</label>
     <input id="set-current" autofocus type="password" autocomplete="current-password" required>
     <label for="set-new">סיסמה חדשה</label>
@@ -159,6 +163,7 @@
 <dialog id="folder-settings" aria-labelledby="folder-settings-title">
   <form>
     <div class="dialog-head"><h2 id="folder-settings-title">החלפת הסיסמה האישית</h2><button class="icon-btn" type="button" data-close aria-label="סגירה"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <input type="text" autocomplete="username" data-folder-user hidden readonly>
     <label for="folder-current">סיסמה אישית נוכחית</label>
     <input id="folder-current" autofocus type="password" autocomplete="current-password" required>
     <label for="folder-next">סיסמה חדשה</label>

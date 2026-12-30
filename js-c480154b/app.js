@@ -23,7 +23,7 @@ const POWER = { idle: 0.12, busy: 0.5, drag: 1 };
 const GATES = ['gate-loading', 'gate-offline', 'login', 'pick', 'setup'];
 function showGate(id) {
   for (const g of GATES) $(g).hidden = g !== id;
-  $(id).querySelector('input, h2')?.focus();
+  $(id).querySelector('input:not([hidden]), h2')?.focus();
 }
 
 function readStore() {
@@ -96,11 +96,12 @@ async function saveSecret(password, secret) {
 
 onSubmit($('login'), 'פותח…', async () => {
   const secret = await unlock($('login-password').value);
-  $('login').reset();
-  pickName(secret, rememberChoice);
+  // Read the box itself: a browser can restore a tick without a change event.
+  // The form is hidden before it is cleared, so the browser can offer to save the password.
+  pickName(secret, $('remember').checked);
+  setTimeout(() => $('login').reset(), 1000);
 });
-let rememberChoice = false;
-$('remember').addEventListener('change', (e) => { rememberChoice = e.target.checked; $('remember-hint').hidden = !rememberChoice; });
+$('remember').addEventListener('change', (e) => { $('remember-hint').hidden = !e.target.checked; });
 
 onSubmit($('setup'), 'שומר…', async () => {
   const names = readNames('setup-names');
